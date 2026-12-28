@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Albion Market — Escáner de mercado y refinamiento</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR FIJA -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a href="#" class="brand" onclick="setMainView('market'); return false;">
+          <svg class="brand-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19V11" />
+            <path d="M10 19V7" />
+            <path d="M16 19V13" />
+            <path d="M22 19V5" />
+          </svg>
+          <span class="brand-name">Albion Market</span>
+        </a>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <nav class="primary-nav" aria-label="Vistas principales">
+          <button id="nav-market" class="nav-tab is-active" onclick="setMainView('market')">Mercado</button>
+          <button id="nav-refining" class="nav-tab" onclick="setMainView('refining')">Refinamiento</button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Selector de servidor -->
+        <div class="segmented" role="group" aria-label="Servidor">
+          <button id="srv-europe" class="seg-btn is-active" onclick="setServer('europe')">Europa</button>
+          <button id="srv-west" class="seg-btn" onclick="setServer('west')">América</button>
+          <button id="srv-east" class="seg-btn" onclick="setServer('east')">Asia</button>
+        </div>
+
+        <!-- Selector de fuente (AODP / Localhost) -->
+        <div class="source-wrap">
+          <button id="localSourceBtn" class="ghost-btn" onclick="toggleSourcePopover(event)" title="Configurar receptor local privado">
+            <span id="localSourceLabel">AODP</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <div id="sourcePopover" class="popover is-hidden" role="dialog" aria-label="Origen de datos">
+            <div class="popover-head">
+              <span class="popover-title">Origen de datos</span>
+              <label class="switch-row">
+                <input type="checkbox" id="localSourceCheckbox" onchange="onToggleLocalSource()" />
+                <span>Localhost privado</span>
+              </label>
+            </div>
+            <div id="localSourceFields" class="popover-body is-disabled">
+              <label class="field-label" for="localApiUrlInput">URL del receptor local</label>
+              <input type="text" id="localApiUrlInput" class="text-input mono" value="http://localhost:8080" />
+              <p class="popover-hint">Ejecuta <code>albiondata-client -i http://localhost:8080</code> para mantener privados tus escaneos.</p>
+              <button class="secondary-btn full-width" onclick="applyLocalSource()">Probar y aplicar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Auto-refresco -->
+        <div class="auto-wrap" title="Actualización automática">
+          <select id="autoRefreshSelect" class="ghost-select" onchange="setAutoRefresh()" aria-label="Auto-refresco">
+            <option value="0">Auto: Off</option>
+            <option value="60">Auto: 60s</option>
+            <option value="180">Auto: 3m</option>
+            <option value="300">Auto: 5m</option>
+          </select>
+          <span id="autoRefreshCountdown" class="countdown is-hidden"></span>
+        </div>
+
+        <!-- Botón Lista de viaje (visible cuando hay ítems o siempre accesible) -->
+        <button id="tripBtn" class="ghost-btn" onclick="openTripDrawer()" title="Ver lista de compra y total de Runas/Almas para tu viaje">
+          <span>Viaje</span>
+          <span id="tripCountBadge" class="pill-count">0</span>
+        </button>
+
+        <!-- Tema claro / oscuro editorial -->
+        <button id="themeToggleBtn" class="icon-ghost-btn" onclick="toggleTheme()" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+          <svg id="themeIconMoon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <svg id="themeIconSun" class="is-hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+        </button>
+
+        <!-- Acción principal -->
+        <button id="scanBtn" class="primary-btn" onclick="scanActiveView(true)">
+          <svg id="scanIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+          <span id="scanBtnText">Actualizar</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <!-- =================================================================== -->
+    <!-- VISTA 1: MERCADO                                                    -->
+    <!-- =================================================================== -->
+    <section id="view-market" class="view">
+
+      <!-- Cabecera editorial de sección -->
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Escáner de mercado</h1>
+          <p class="page-subtitle">Arbitraje entre ciudades reales, Mercado Negro, flipping local y encantamiento de alto valor.</p>
+        </div>
+        <div class="section-head-right">
+          <button id="presetHighTicketBtn" class="preset-btn" onclick="applyHighTicketEnchantPreset()" title="Configura filtros para encantar armas caras T6.2 y T7.2 con alto margen y baja rotación (1–10 uds)">
+            Preset: Encantar 6.2 / 7.2
+          </button>
+          <div id="lastUpdateText" class="meta-time"></div>
+        </div>
+      </div>
+
+      <!-- Barra de estrategias (tabs con subrayado) + opciones contextuales -->
+      <div class="strategy-bar">
+        <div class="tab-strip" role="tablist" aria-label="Estrategia">
+          <button id="strat-bm" class="under-tab is-active" onclick="setStrategy('bm')">Mercado Negro</button>
+          <button id="strat-royal" class="under-tab" onclick="setStrategy('royal')">Arbitraje seguro</button>
+          <button id="strat-flip" class="under-tab" onclick="setStrategy('flip')">Flipping local</button>
+          <button id="strat-enchant" class="under-tab" onclick="setStrategy('enchant')">Encantamiento</button>
+        </div>
+
+        <div class="strategy-context">
+          <!-- Opciones Mercado Negro -->
+          <div id="bmOptionsBar" class="inline-options">
+            <span class="inline-label">Venta en Caerleon</span>
+            <div class="segmented segmented-sm">
+              <button id="bm-mode-instant" class="seg-btn is-active" onclick="setBmMode('instant')">Instantánea (NPC)</button>
+              <button id="bm-mode-sell" class="seg-btn" onclick="setBmMode('sell_order')">Orden de venta</button>
+            </div>
+          </div>
+
+          <!-- Opciones Encantamiento -->
+          <div id="enchantOptionsBar" class="inline-options is-hidden">
+            <select id="enchantTargetSelect" class="inline-select" onchange="onEnchantOptionChange()" aria-label="Ruta de encantamiento">
+              <option value="to2_best">Alto valor (.0/.1 → .2)</option>
+              <option value="all">Todas (.0/.1 → .1 y .2)</option>
+              <option value="from1_to2">Solo .1 → .2 (Almas)</option>
+              <option value="from0_to1">Solo .0 → .1 (Runas)</option>
+              <option value="to3_all">Élite (.0/.1/.2 → .3 Reliquias)</option>
+            </select>
+            <select id="enchantDestSelect" class="inline-select" onchange="onEnchantOptionChange()" aria-label="Destino de venta">
+              <option value="all">Todas (Real + Brecilien + BM)</option>
+              <option value="royal">Ciudades (Real + Brecilien)</option>
+              <option value="to_brecilien">Vender en Brecilien (compra cualquiera)</option>
+              <option value="brecilien">Solo Brecilien (local)</option>
+              <option value="same">Misma ciudad (sin viajar)</option>
+              <option value="bm">Mercado Negro (incl. Caerleon)</option>
+            </select>
+            <select id="enchantMatModeSelect" class="inline-select" onchange="onFilterChange()" aria-label="Modo de compra de Runas y Almas" title="El objeto base siempre se calcula con compra instantánea; aquí eliges cómo comprar Runas/Almas/Reliquias.">
+              <option value="instant">Runas/Almas: Instantánea</option>
+              <option value="buy_order">Runas/Almas: Buy Order (+2.5%)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Categorías + añadir ítem manual -->
+      <div class="category-bar">
+        <div class="pill-group" role="group" aria-label="Categoría de ítems">
+          <button id="cat-favorites" class="pill-btn" onclick="setCategory('favorites')">Mi Nicho <span id="favCountBadge" class="pill-count">0</span></button>
+          <button id="cat-highValue" class="pill-btn" onclick="setCategory('highValue')">Armas T6–T8</button>
+          <button id="cat-branch" class="pill-btn" onclick="setCategory('branch')">Rama completa</button>
+          <button id="cat-meta" class="pill-btn is-active" onclick="setCategory('meta')">Meta PvE/PvP (.1)</button>
+          <button id="cat-enchant" class="pill-btn" onclick="setCategory('enchant')">Encantamiento (.0)</button>
+          <button id="cat-gear" class="pill-btn" onclick="setCategory('gear')">Equipo base</button>
+          <button id="cat-refined" class="pill-btn" onclick="setCategory('refined')">Refinados</button>
+          <button id="cat-consumables" class="pill-btn" onclick="setCategory('consumables')">Consumibles</button>
+        </div>
+
+        <div class="catalog-search-wrap" id="catalogSearchWrap">
+          <div class="catalog-input-row">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="text"
+              id="customItemInput"
+              class="catalog-search-input"
+              placeholder="Buscar ítem (ej. Guadaña 6.1, Bolsa T5…)"
+              autocomplete="off"
+              oninput="onCatalogInput()"
+              onfocus="openCatalogDropdown()"
+              onkeydown="onCatalogKeydown(event)"
+            />
+            <button type="button" class="catalog-clear-btn is-hidden" id="catalogClearBtn" onclick="clearCatalogSearch()" aria-label="Limpiar búsqueda">×</button>
+          </div>
+
+          <div id="catalogDropdown" class="catalog-dropdown is-hidden" role="listbox" aria-label="Sugerencias de ítems">
+            <div class="catalog-dd-filters">
+              <div class="catalog-dd-group" id="catalogTierFilter">
+                <button type="button" class="dd-chip is-active" onclick="setCatalogFilter('tier', 0)">Todos</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('tier', 4)">T4</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('tier', 5)">T5</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('tier', 6)">T6</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('tier', 7)">T7</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('tier', 8)">T8</button>
+              </div>
+              <div class="catalog-dd-group" id="catalogEnchFilter">
+                <button type="button" class="dd-chip is-active" onclick="setCatalogFilter('ench', -1)">.Todos</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('ench', 0)">.0</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('ench', 1)">.1</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('ench', 2)">.2</button>
+                <button type="button" class="dd-chip" onclick="setCatalogFilter('ench', 3)">.3</button>
+              </div>
+            </div>
+            <div id="catalogResultsList" class="catalog-dd-list"></div>
+            <div class="catalog-dd-foot">
+              <span id="catalogStatusText">Cargando catálogo oficial ES/EN…</span>
+              <span>↑↓ navegar · Enter añadir a Mi Nicho</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selector de rama completa (100% del catálogo oficial de esa rama) -->
+      <div id="branchBar" class="branch-bar is-hidden">
+        <div class="branch-bar-left">
+          <span class="field-label">Rama oficial (100% ítems)</span>
+          <select id="branchSelect" class="inline-select" onchange="onBranchChange()" aria-label="Rama de equipo">
+            <option value="AXE">Hachas (todas)</option>
+            <option value="SWORD">Espadas (todas)</option>
+            <option value="DAGGER">Dagas (todas)</option>
+            <option value="GLOVES">Guantes de guerra</option>
+            <option value="SPEAR">Lanzas (todas)</option>
+            <option value="BOW">Arcos (todos)</option>
+            <option value="CROSSBOW">Ballestas (todas)</option>
+            <option value="QUARTERSTAFF">Bastones de combate</option>
+            <option value="HAMMER">Martillos (todos)</option>
+            <option value="MACE">Mazas (todas)</option>
+            <option value="FIRE">Bastones de fuego</option>
+            <option value="FROST">Bastones de hielo</option>
+            <option value="CURSED">Bastones malditos</option>
+            <option value="ARCANE">Bastones arcanos</option>
+            <option value="HOLY">Bastones sagrados</option>
+            <option value="NATURE">Bastones naturales</option>
+            <option value="SHAPESHIFTER">Cambiaformas</option>
+            <option value="ARMOR_LEATHER">Armaduras de cuero</option>
+            <option value="ARMOR_CLOTH">Armaduras de tela</option>
+            <option value="ARMOR_PLATE">Armaduras de placas</option>
+            <option value="OFFHAND">Secundarias (escudos/tomos)</option>
+            <option value="BAGS_CAPES">Bolsas y capas</option>
+          </select>
+          <select id="branchTierScopeSelect" class="inline-select" onchange="onBranchChange()" aria-label="Tiers de la rama">
+            <option value="6-7" selected>Tiers T6 – T7</option>
+            <option value="6-8">Tiers T6 – T8</option>
+            <option value="4-5">Tiers T4 – T5</option>
+            <option value="4-7">Tiers T4 – T7</option>
+            <option value="8">Solo Tier 8</option>
+          </select>
+          <button id="fullSweepBtn" type="button" class="secondary-btn sweep-btn" onclick="toggleFullWeaponSweep()" title="Escanea de forma dosificada las 17 ramas de armas en los tiers seleccionados sin superar los límites de AODP">
+            Barrido completo (todas las armas)
+          </button>
+        </div>
+        <span id="branchCountInfo" class="table-hint tabular">-- piezas base en catálogo</span>
+      </div>
+
+      <!-- Chips de ítems guardados en Mi Nicho (visible solo en la categoría Mi Nicho) -->
+      <div id="nicheChipsBar" class="niche-chips-bar is-hidden"></div>
+
+      <!-- Banda plana de filtros (delimitada por hairlines, sin cajas) -->
+      <div class="filter-strip">
+        <div class="filter-field">
+          <span class="field-label">Impuestos</span>
+          <button id="premiumToggleBtn" class="inline-toggle" onclick="togglePremium()">
+            <span id="premiumToggleText">Sin Premium (10.5%)</span>
+          </button>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="budgetInput">Presupuesto (Ag)</label>
+          <input type="number" id="budgetInput" class="bare-input tabular" value="1800000" min="10000" step="100000" oninput="onFilterChange()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="minPriceInput" title="Descarta piezas baratas para centrarte en ítems caros (1–10 uds)">Precio mín. (Ag)</label>
+          <input type="number" id="minPriceInput" class="bare-input tabular" value="0" min="0" step="25000" oninput="onFilterChange()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="minUnitProfitInput" title="Beneficio neto mínimo por cada unidad vendida">Ganancia/ud (Ag)</label>
+          <input type="number" id="minUnitProfitInput" class="bare-input tabular" value="0" min="0" step="5000" oninput="onFilterChange()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="minMarginInput">Margen mín. (%)</label>
+          <input type="number" id="minMarginInput" class="bare-input tabular" value="10" step="1" oninput="onFilterChange()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="tierFilterSelect">Tier</label>
+          <select id="tierFilterSelect" class="bare-select" onchange="onFilterChange()">
+            <option value="ALL">Todos</option>
+            <option value="6-7">T6 – T7</option>
+            <option value="6-8">T6 – T8</option>
+            <option value="4">T4</option>
+            <option value="5">T5</option>
+            <option value="6">T6</option>
+            <option value="7">T7</option>
+            <option value="8">T8</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="familyFilterSelect">Tipo / Arma</label>
+          <select id="familyFilterSelect" class="bare-select" onchange="onFilterChange()">
+            <option value="ALL">Todos</option>
+            <option value="AXE">Hachas</option>
+            <option value="SWORD">Espadas</option>
+            <option value="DAGGER">Dagas</option>
+            <option value="BOW">Arcos / Ballestas</option>
+            <option value="STAFF">Bastones / Lanzas</option>
+            <option value="ARMOR">Armaduras</option>
+            <option value="OTHER">Otros</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="qualityFilterSelect">Calidad</label>
+          <select id="qualityFilterSelect" class="bare-select" onchange="onFilterChange()">
+            <option value="1-4" selected>Normal–Sobres. (1–4)</option>
+            <option value="ALL">Todas (1–5)</option>
+            <option value="1-3">Normal–Notable (1–3)</option>
+            <option value="2-4">Bueno–Sobres. (2–4)</option>
+            <option value="4">Solo Sobresaliente</option>
+            <option value="5">Solo Obra Maestra</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="maxAgeSelect">Frescura máx.</label>
+          <select id="maxAgeSelect" class="bare-select" onchange="onFilterChange()">
+            <option value="1">&lt; 1 hora</option>
+            <option value="3">&lt; 3 horas</option>
+            <option value="12" selected>&lt; 12 horas</option>
+            <option value="24">&lt; 24 horas</option>
+            <option value="9999">Todas</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="minVolInput" title="Permite decimales: 0.3 ≈ 2 ventas/semana, 0.5 ≈ 3-4 ventas/semana">Vol. mín/día</label>
+          <input type="number" id="minVolInput" class="bare-input tabular" value="0" min="0" step="0.2" oninput="onFilterChange()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="minDaysSelect">Duración precio</label>
+          <select id="minDaysSelect" class="bare-select" onchange="onFilterChange()">
+            <option value="0">Cualquiera</option>
+            <option value="1">≥ 1 día</option>
+            <option value="3">≥ 3 días</option>
+            <option value="5">≥ 5 días</option>
+            <option value="7">≥ 7 días</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <span class="field-label" title="Muestra solo la mejor ruta de cada arma para evitar filas repetidas; en el modal verás todas las alternativas.">Agrupar</span>
+          <button id="dedupToggleBtn" class="inline-toggle is-positive" onclick="toggleDedupItems()">
+            <span id="dedupToggleText">1 ruta/arma</span>
+          </button>
+        </div>
+
+        <div class="filter-field">
+          <span class="field-label">Anti-outliers</span>
+          <button id="outlierToggleBtn" class="inline-toggle is-positive" onclick="toggleOutlierFilter()" title="Oculta precios manipulados (>+45% sobre media 7d), compras fantasma y oportunidades sin respaldo histórico.">
+            <span id="outlierToggleText">Activo</span>
+          </button>
+        </div>
+
+        <div class="filter-field filter-field-grow">
+          <label class="field-label" for="tableSearchInput">Filtrar arma / ciudad</label>
+          <input type="text" id="tableSearchInput" class="bare-input" placeholder="Guadaña, Garras, Martlock…" oninput="onFilterChange()" />
+        </div>
+
+        <div class="filter-field filter-reset-wrap">
+          <button type="button" class="reset-link-btn" onclick="resetMarketFilters()" title="Restablecer filtros de mercado">Restablecer</button>
+        </div>
+      </div>
+
+      <!-- Métricas editoriales en línea (sin cajas) -->
+      <div class="metrics-strip">
+        <div class="metric-cell">
+          <span class="metric-label">Oportunidades</span>
+          <span id="kpiCount" class="metric-value tabular">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Mejor margen neto</span>
+          <span id="kpiBestMargin" class="metric-value tabular is-positive">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Mejor lote seguro</span>
+          <span id="kpiBestBatch" class="metric-value tabular">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Precios estables (≥3d)</span>
+          <span id="kpiStableCount" class="metric-value tabular">--</span>
+        </div>
+      </div>
+
+      <!-- Tabla de resultados -->
+      <div class="table-section">
+        <div class="table-meta-bar">
+          <span id="filterDiagnosticHint" class="table-hint">Haz clic en cualquier fila para ver el histórico y la calculadora de lote.</span>
+          <div class="table-meta-right">
+            <button id="filteredOutliersBtn" class="meta-link-btn is-hidden" onclick="toggleOutlierFilter()" title="Pulsa para mostrar u ocultar los precios anómalos detectados"></button>
+            <span id="resultsMeta" class="table-count tabular">0 resultados</span>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ítem</th>
+                <th>Ruta</th>
+                <th class="align-right is-sortable" onclick="setSort('buyPrice')">
+                  Compra / Venta <span id="sort-buyPrice" class="sort-ind"></span>
+                </th>
+                <th class="align-right">
+                  <button type="button" class="th-sort-btn" onclick="setSort('netProfit')">Neto/ud <span id="sort-netProfit" class="sort-ind"></span></button>
+                  <span class="th-sep">/</span>
+                  <button type="button" class="th-sort-btn" onclick="setSort('marginPct')">% <span id="sort-marginPct" class="sort-ind">↓</span></button>
+                </th>
+                <th class="align-right is-sortable" onclick="setSort('avgDailyVol')">
+                  Vol/día <span id="sort-avgDailyVol" class="sort-ind"></span>
+                </th>
+                <th class="align-center is-sortable" onclick="setSort('sustainedDays')">
+                  Duración <span id="sort-sustainedDays" class="sort-ind"></span>
+                </th>
+                <th class="align-right is-sortable" onclick="setSort('totalBatchProfit')" title="Limitado al mínimo entre tu presupuesto y el 20% del volumen diario">
+                  Lote seguro <span id="sort-totalBatchProfit" class="sort-ind"></span>
+                </th>
+                <th class="align-right is-sortable" onclick="setSort('ageHours')">
+                  Frescura <span id="sort-ageHours" class="sort-ind"></span>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="resultsTableBody">
+              <tr>
+                <td colspan="8" class="empty-cell">Consultando precios del mercado…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VISTA 2: REFINAMIENTO Y RUTAS                                       -->
+    <!-- =================================================================== -->
+    <section id="view-refining" class="view is-hidden">
+
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Refinamiento y rutas</h1>
+          <p class="page-subtitle">Compra el recurso bruto en la ciudad más barata, refina en su ciudad con bono y vende en zona segura.</p>
+        </div>
+        <div id="refLastUpdateText" class="meta-time"></div>
+      </div>
+
+      <!-- Banda de bonos por ciudad (clic para filtrar) -->
+      <div class="bonus-strip" role="group" aria-label="Filtrar por ciudad de bono">
+        <button id="bonus-CLOTH" class="bonus-item" onclick="toggleBonusResource('CLOTH')">
+          <span class="bonus-city">Lymhurst</span>
+          <span class="bonus-mat">Tela · bruto en Thetford</span>
+        </button>
+        <button id="bonus-LEATHER" class="bonus-item" onclick="toggleBonusResource('LEATHER')">
+          <span class="bonus-city">Martlock</span>
+          <span class="bonus-mat">Cuero · bruto en Bridgewatch</span>
+        </button>
+        <button id="bonus-METALBAR" class="bonus-item" onclick="toggleBonusResource('METALBAR')">
+          <span class="bonus-city">Thetford</span>
+          <span class="bonus-mat">Metal · bruto en Fort Sterling</span>
+        </button>
+        <button id="bonus-PLANKS" class="bonus-item" onclick="toggleBonusResource('PLANKS')">
+          <span class="bonus-city">Fort Sterling</span>
+          <span class="bonus-mat">Tablones · bruto en Lymhurst</span>
+        </button>
+        <button id="bonus-STONEBLOCK" class="bonus-item" onclick="toggleBonusResource('STONEBLOCK')">
+          <span class="bonus-city">Bridgewatch</span>
+          <span class="bonus-mat">Piedra · bruto en Martlock</span>
+        </button>
+      </div>
+
+      <!-- Banda plana de filtros de refinamiento -->
+      <div class="filter-strip">
+        <div class="filter-field">
+          <span class="field-label">Retorno (RRR)</span>
+          <button id="refFocusBtn" class="inline-toggle" onclick="toggleRefFocus()">
+            <span id="refFocusText">Sin foco (36.7%)</span>
+          </button>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refSpecInput" title="Nivel de especialización en este tier (0–100) para calcular el coste exacto de foco y Silver/foco">Spec (0–100)</label>
+          <input type="number" id="refSpecInput" class="bare-input tabular" value="50" min="0" max="100" step="5" oninput="recalculateRefining()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refResourceSelect">Material</label>
+          <select id="refResourceSelect" class="bare-select" onchange="onRefResourceSelectChange()">
+            <option value="ALL">Todos los materiales</option>
+            <option value="CLOTH">Tela (Lymhurst)</option>
+            <option value="LEATHER">Cuero (Martlock)</option>
+            <option value="METALBAR">Metal (Thetford)</option>
+            <option value="PLANKS">Tablones (Fort Sterling)</option>
+            <option value="STONEBLOCK">Piedra (Bridgewatch)</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refTierSelect">Tier / Encanto</label>
+          <select id="refTierSelect" class="bare-select" onchange="recalculateRefining()">
+            <option value="ALL">Todos (T4–T7 + .1)</option>
+            <option value="FLAT">Solo planos (.0)</option>
+            <option value="ENC1">Solo encantados (.1)</option>
+            <option value="4">Tier 4</option>
+            <option value="5">Tier 5</option>
+            <option value="6">Tier 6</option>
+            <option value="7">Tier 7</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refMountSelect">Montura</label>
+          <select id="refMountSelect" class="bare-select" onchange="recalculateRefining()">
+            <option value="ox">Buey T5–T8 (1.35m/mapa)</option>
+            <option value="boar">Jabalí / Ciervo (1.10m/mapa)</option>
+            <option value="bear">Oso / Mamut (1.50m/mapa)</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refStationFeeInput">Tasa puesto (Ag/100)</label>
+          <input type="number" id="refStationFeeInput" class="bare-input tabular" value="500" min="0" step="50" oninput="recalculateRefining()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refBudgetInput">Inversión tanda (Ag)</label>
+          <input type="number" id="refBudgetInput" class="bare-input tabular" value="1800000" min="50000" step="100000" oninput="recalculateRefining()" />
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refMaxAgeSelect">Frescura máx.</label>
+          <select id="refMaxAgeSelect" class="bare-select" onchange="recalculateRefining()">
+            <option value="1">&lt; 1 hora</option>
+            <option value="3">&lt; 3 horas</option>
+            <option value="6" selected>&lt; 6 horas</option>
+            <option value="12">&lt; 12 horas</option>
+            <option value="24">&lt; 24 horas</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="refMinVolInput">Vol. mín/día</label>
+          <input type="number" id="refMinVolInput" class="bare-input tabular" value="10" min="0" step="5" oninput="recalculateRefining()" />
+        </div>
+
+        <div class="filter-field">
+          <span class="field-label">Anti-outliers</span>
+          <button id="refOutlierToggleBtn" class="inline-toggle is-positive" onclick="toggleOutlierFilter()" title="Oculta rutas con precio de venta inflado (>+35% vs media 7d), bruto fantasma o sin volumen histórico.">
+            <span id="refOutlierToggleText">Activo</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Top 3 rutas por hora (formato editorial con divisores verticales, sin cajas) -->
+      <div class="top-routes-section">
+        <div class="subsection-head">
+          <h2 class="subsection-title">Mejores rutas por hora</h2>
+          <span class="subsection-note">Incluye tiempo estimado de compra, transporte en zona segura y refinado.</span>
+        </div>
+        <div id="refTopRoutesGrid" class="top-routes-grid">
+          <div class="empty-cell">Cargando rutas de refinamiento…</div>
+        </div>
+      </div>
+
+      <!-- Tabla completa de refinamiento -->
+      <div class="table-section">
+        <div class="table-meta-bar">
+          <span class="table-hint">Lote y Silver/hora acotados al mínimo entre tu inversión y el 25% del volumen diario en destino.</span>
+          <div class="table-meta-right">
+            <button id="refFilteredOutliersBtn" class="meta-link-btn is-hidden" onclick="toggleOutlierFilter()" title="Pulsa para mostrar u ocultar las rutas anómalas detectadas"></button>
+            <span id="refResultsMeta" class="table-count tabular">0 rutas</span>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Material refinado</th>
+                <th>Ruta (Compra → Refinado → Venta)</th>
+                <th class="align-right">Coste ef. / Venta</th>
+                <th class="align-right">Neto / Margen</th>
+                <th class="align-right">Vol/día</th>
+                <th class="align-center">Tiempo / Mapas</th>
+                <th class="align-right">Tanda segura</th>
+                <th class="align-right">Silver / hora</th>
+                <th class="align-right" id="refFocusColHead">Ag / foco</th>
+                <th class="align-right">Frescura</th>
+              </tr>
+            </thead>
+            <tbody id="refTableBody">
+              <tr>
+                <td colspan="10" class="empty-cell">Cargando precios e historial de materiales brutos y refinados…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Nota editorial mínima -->
+      <aside class="editorial-note">
+        <p><strong>Evita viajes en vacío:</strong> el anillo real (Fort Sterling ↔ Lymhurst ↔ Bridgewatch ↔ Martlock ↔ Thetford) permite volver cargado con el recurso barato de la ciudad de destino.</p>
+        <p><strong>Sin foco vs. con foco:</strong> sin foco (36.7%) suelen destacar T4–T6 planos; con foco (53.9%) conviene priorizar T5.1, T6.1 y T7 para maximizar la plata por punto de foco.</p>
+      </aside>
+    </section>
+
+    <footer class="page-footer">
+      <span>Datos de Albion Online Data Project (AODP) o receptor local.</span>
+      <span>Verifica siempre el volumen diario dentro del juego antes de mover grandes lotes.</span>
+    </footer>
+  </main>
+
+  <!-- =================================================================== -->
+  <!-- MODAL DE DETALLE, HISTÓRICO Y CALCULADORA                           -->
+  <!-- =================================================================== -->
+  <div id="detailModal" class="modal-backdrop is-hidden" onclick="closeModalOnBackdrop(event)" role="dialog" aria-modal="true" aria-labelledby="modalItemTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <img id="modalItemIcon" src="" alt="" class="item-icon item-icon-lg" />
+          <div class="min-w-0">
+            <div class="modal-title-row">
+              <h3 id="modalItemTitle" class="modal-title">--</h3>
+              <button type="button" class="copy-btn" onclick="copySelectedItemName()" title="Copiar nombre para buscar en el juego">Copiar nombre</button>
+            </div>
+            <p id="modalItemSubtitle" class="modal-subtitle">--</p>
+          </div>
+        </div>
+        <button class="icon-close-btn" onclick="closeModal()" aria-label="Cerrar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Calculadora de lote -->
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <h4 class="modal-block-title">Calculadora de lote</h4>
+            <span id="modalSafeBatchBadge" class="soft-tag tag-info is-hidden"></span>
+          </div>
+
+          <div id="modalEnchantBreakdown" class="enchant-note is-hidden"></div>
+
+          <div class="calc-grid">
+            <div class="calc-cell">
+              <label class="field-label" for="modalUnitsInput">Unidades</label>
+              <input type="number" id="modalUnitsInput" class="calc-input tabular" min="1" value="1" oninput="updateModalCalc()" />
+            </div>
+            <div class="calc-cell">
+              <span class="field-label">Inversión total</span>
+              <span id="modalTotalCost" class="calc-val tabular">--</span>
+            </div>
+            <div class="calc-cell">
+              <span class="field-label">Beneficio neto total</span>
+              <span id="modalTotalProfit" class="calc-val tabular is-positive">--</span>
+            </div>
+            <div class="calc-cell">
+              <span class="field-label">Margen por unidad</span>
+              <span id="modalUnitMargin" class="calc-val tabular">--</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Volumen histórico y estabilidad -->
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <div>
+              <h4 class="modal-block-title">Volumen vendido y estabilidad de precio</h4>
+              <p id="modalVolumeSubtitle" class="modal-block-sub">--</p>
+            </div>
+          </div>
+
+          <div class="stats-inline">
+            <div class="stat-item">
+              <span class="field-label">Media diaria (7d)</span>
+              <span id="volStatAvg" class="stat-val tabular">--</span>
+            </div>
+            <div class="stat-item">
+              <span class="field-label">Total vendido (7d)</span>
+              <span id="volStatTotal7d" class="stat-val tabular">--</span>
+            </div>
+            <div class="stat-item">
+              <span class="field-label">Pico diario</span>
+              <span id="volStatPeak" class="stat-val tabular">--</span>
+            </div>
+            <div class="stat-item">
+              <span class="field-label">Precio medio (7d)</span>
+              <span id="volStatAvgPrice" class="stat-val tabular">--</span>
+            </div>
+          </div>
+
+          <div id="modalStabilityBanner" class="stability-callout is-hidden">
+            <div class="stability-left">
+              <span id="modalStabilityBadge"></span>
+              <span id="modalStabilityText"></span>
+            </div>
+            <div id="modalAvg7dProfit" class="stability-right tabular"></div>
+          </div>
+
+          <div id="modalVolumeChart" class="chart-wrap"></div>
+        </section>
+
+        <!-- Rutas alternativas del mismo ítem (cuando está agrupado 1 ruta/arma) -->
+        <section id="modalAltRoutesBlock" class="modal-block is-hidden">
+          <div class="modal-block-head">
+            <h4 class="modal-block-title">Otras rutas rentables de este ítem</h4>
+            <span id="modalAltRoutesCount" class="modal-block-sub"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Ruta / Acción</th>
+                  <th>Calidad</th>
+                  <th class="align-right">Compra / Venta</th>
+                  <th class="align-right">Neto / %</th>
+                  <th class="align-right">Vol/día</th>
+                  <th class="align-right">Frescura</th>
+                </tr>
+              </thead>
+              <tbody id="modalAltRoutesBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Comparativa entre ciudades -->
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <h4 class="modal-block-title">Precios en todas las ciudades</h4>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Ciudad</th>
+                  <th class="align-right">Venta mín. (Sell)</th>
+                  <th class="align-center">Frescura</th>
+                  <th class="align-right">Compra máx. (Buy)</th>
+                  <th class="align-center">Frescura</th>
+                  <th class="align-right">Vol/día</th>
+                  <th class="align-center">Duración</th>
+                </tr>
+              </thead>
+              <tbody id="modalCitiesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE LISTA DE VIAJE (CARRITO DE COMPRA Y RUNAS/ALMAS) -->
+  <div id="tripModal" class="modal-backdrop is-hidden" onclick="closeTripOnBackdrop(event)" role="dialog" aria-modal="true" aria-label="Lista de viaje">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">Lista de viaje</h3>
+          <p class="modal-subtitle">Compras agrupadas por ciudad y total exacto de Runas, Almas y Reliquias.</p>
+        </div>
+        <div class="trip-head-actions">
+          <button type="button" class="secondary-btn" onclick="copyTripSummary()">Copiar lista</button>
+          <button type="button" class="ghost-btn" onclick="clearTripList()">Vaciar</button>
+          <button class="icon-close-btn" onclick="closeTripDrawer()" aria-label="Cerrar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="tripModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DETALLE DE REFINAMIENTO (HISTÓRICO 7D + CIUDADES) -->
+  <div id="refDetailModal" class="modal-backdrop is-hidden" onclick="closeRefModalOnBackdrop(event)" role="dialog" aria-modal="true" aria-label="Detalle de refinamiento">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <img id="refModalIcon" src="" alt="" class="item-icon item-icon-lg" />
+          <div class="min-w-0">
+            <h3 id="refModalTitle" class="modal-title">--</h3>
+            <p id="refModalSubtitle" class="modal-subtitle">--</p>
+          </div>
+        </div>
+        <button class="icon-close-btn" onclick="closeRefModal()" aria-label="Cerrar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <div>
+              <h4 class="modal-block-title">Histórico 7d del refinado en destino</h4>
+              <p id="refModalChartSub" class="modal-block-sub">--</p>
+            </div>
+          </div>
+          <div id="refModalChart" class="chart-wrap"></div>
+        </section>
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <h4 class="modal-block-title">Precios en las 5 Ciudades Reales (Bruto vs Refinado)</h4>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Ciudad</th>
+                  <th class="align-right">Bruto (Sell)</th>
+                  <th class="align-center">Frescura</th>
+                  <th class="align-right">Refinado (Sell)</th>
+                  <th class="align-center">Frescura</th>
+                  <th class="align-right">Vol/día ref.</th>
+                </tr>
+              </thead>
+              <tbody id="refModalCitiesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast discreto -->
+  <div id="toastBox" class="toast is-hidden" role="status" aria-live="polite"></div>
+
+  <script src="catalog.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
