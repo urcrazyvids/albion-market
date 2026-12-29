@@ -30,6 +30,7 @@
         <nav class="primary-nav" aria-label="Vistas principales">
           <button id="nav-market" class="nav-tab is-active" onclick="setMainView('market')">Mercado</button>
           <button id="nav-refining" class="nav-tab" onclick="setMainView('refining')">Refinamiento</button>
+          <button id="nav-materials" class="nav-tab" onclick="setMainView('materials')">Runas y Almas</button>
         </nav>
       </div>
 
@@ -77,11 +78,6 @@
           </select>
           <span id="autoRefreshCountdown" class="countdown is-hidden"></span>
         </div>
-
-        <!-- Botón comparador de Runas / Almas / Reliquias -->
-        <button id="matsBtn" class="ghost-btn" onclick="openMatsModal()" title="Ver dónde comprar Runas, Almas y Reliquias más baratas por Tier (T4–T8)">
-          <span>Runas / Almas</span>
-        </button>
 
         <!-- Botón Lista de viaje (visible cuando hay ítems o siempre accesible) -->
         <button id="tripBtn" class="ghost-btn" onclick="openTripDrawer()" title="Ver lista de compra y total de Runas/Almas para tu viaje">
@@ -173,7 +169,7 @@
               <option value="instant">Runas/Almas: Instantánea</option>
               <option value="buy_order">Runas/Almas: Buy Order (+2.5%)</option>
             </select>
-            <button type="button" class="secondary-btn" onclick="openMatsModal()" title="Ver tabla completa de ciudades más baratas para Runas, Almas y Reliquias T4–T8">
+            <button type="button" class="secondary-btn" onclick="setMainView('materials')" title="Ir a la sección de precios más baratos de Runas, Almas y Reliquias T4–T8">
               Dónde comprar materiales
             </button>
           </div>
@@ -644,6 +640,139 @@
       </aside>
     </section>
 
+    <!-- =================================================================== -->
+    <!-- VISTA 3: RUNAS, ALMAS Y RELIQUIAS (T4–T8)                           -->
+    <!-- =================================================================== -->
+    <section id="view-materials" class="view is-hidden">
+
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Runas, Almas y Reliquias</h1>
+          <p class="page-subtitle">Dónde comprar más baratos los materiales de encantamiento por tier (T4–T8) en Ciudades Reales, Brecilien y Caerleon.</p>
+        </div>
+        <div id="matsLastUpdateText" class="meta-time"></div>
+      </div>
+
+      <!-- Banda plana de filtros de materiales -->
+      <div class="filter-strip">
+        <div class="filter-field">
+          <span class="field-label">Modo de compra</span>
+          <button id="matsBuyModeBtn" class="inline-toggle" onclick="toggleMatsBuyMode()">
+            <span id="matsBuyModeText">Instantánea (Sell)</span>
+          </button>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="matsMaxAgeSelect">Frescura máx.</label>
+          <select id="matsMaxAgeSelect" class="bare-select" onchange="renderMaterialsView()">
+            <option value="1">&lt; 1 hora</option>
+            <option value="3">&lt; 3 horas</option>
+            <option value="6">&lt; 6 horas</option>
+            <option value="12">&lt; 12 horas</option>
+            <option value="24" selected>&lt; 24 horas</option>
+            <option value="9999">Todas</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="matsSlotCountSelect">Tipo de pieza</label>
+          <select id="matsSlotCountSelect" class="bare-select" onchange="renderMaterialsView()">
+            <option value="384" selected>Arma 2 manos (384 uds)</option>
+            <option value="288">Arma 1 mano (288 uds)</option>
+            <option value="192">Pecho / Bolsa (192 uds)</option>
+            <option value="96">Casco / Botas / Offhand (96 uds)</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="field-label" for="matsPiecesInput">Piezas a encantar</label>
+          <input type="number" id="matsPiecesInput" class="bare-input tabular" value="1" min="1" max="500" step="1" oninput="renderMaterialsView()" />
+        </div>
+      </div>
+
+      <!-- Métricas rápidas de alto valor -->
+      <div class="metrics-strip">
+        <div class="metric-cell">
+          <span class="metric-label">Almas T6 más baratas</span>
+          <span id="matsKpiT6Soul" class="metric-value tabular">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Almas T7 más baratas</span>
+          <span id="matsKpiT7Soul" class="metric-value tabular is-positive">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Reliquias T7 más baratas</span>
+          <span id="matsKpiT7Relic" class="metric-value tabular">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label" id="matsKpiSaveLabel">Ahorro T7 Almas (vs media)</span>
+          <span id="matsKpiSaveVal" class="metric-value tabular is-positive">--</span>
+        </div>
+      </div>
+
+      <!-- Tabla 1: Mejor ciudad por Tier (T4–T8) -->
+      <div class="table-section" style="margin-bottom: 32px;">
+        <div class="table-meta-bar">
+          <span class="table-hint">Haz clic en cualquier tier para ver el desglose completo en las 7 ciudades abajo.</span>
+          <span id="matsSummaryMeta" class="table-count tabular">5 tiers · T4–T8</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Runas (.0 → .1)</th>
+                <th>Almas (.1 → .2)</th>
+                <th>Reliquias (.2 → .3)</th>
+                <th class="align-right" id="matsBatchColHead">Coste .0 → .2 (384 uds)</th>
+              </tr>
+            </thead>
+            <tbody id="matsSummaryBody">
+              <tr><td colspan="5" class="empty-cell">Consultando precios de Runas, Almas y Reliquias…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tabla 2: Comparativa completa en las 7 ciudades -->
+      <div class="table-section">
+        <div class="subsection-head">
+          <div>
+            <h2 class="subsection-title" id="matsDetailTitle">Comparativa por ciudad · Tier 6</h2>
+            <span class="subsection-note">Ordenado por ciudad; la etiqueta «Mín» marca dónde comprar más barato cada material.</span>
+          </div>
+          <div class="segmented segmented-sm" id="matsDetailTierTabs" role="group" aria-label="Seleccionar tier">
+            <button type="button" class="seg-btn" onclick="setMatsDetailTier(4)">T4</button>
+            <button type="button" class="seg-btn" onclick="setMatsDetailTier(5)">T5</button>
+            <button type="button" class="seg-btn is-active" onclick="setMatsDetailTier(6)">T6</button>
+            <button type="button" class="seg-btn" onclick="setMatsDetailTier(7)">T7</button>
+            <button type="button" class="seg-btn" onclick="setMatsDetailTier(8)">T8</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ciudad</th>
+                <th class="align-right">Runas / u</th>
+                <th class="align-center">Frescura</th>
+                <th class="align-right">Almas / u</th>
+                <th class="align-center">Frescura</th>
+                <th class="align-right">Reliquias / u</th>
+                <th class="align-center">Frescura</th>
+                <th class="align-right" id="matsCitySoulBatchHead">Lote Almas</th>
+              </tr>
+            </thead>
+            <tbody id="matsCitiesBody">
+              <tr><td colspan="8" class="empty-cell">Cargando precios por ciudad…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <footer class="page-footer">
       <span>Datos de Albion Online Data Project (AODP) o receptor local.</span>
       <span>Verifica siempre el volumen diario dentro del juego antes de mover grandes lotes.</span>
@@ -785,84 +914,6 @@
                 </tr>
               </thead>
               <tbody id="modalCitiesBody"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL COMPARADOR DE RUNAS, ALMAS Y RELIQUIAS (T4–T8) -->
-  <div id="matsModal" class="modal-backdrop is-hidden" onclick="closeMatsOnBackdrop(event)" role="dialog" aria-modal="true" aria-label="Dónde comprar Runas, Almas y Reliquias">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <div>
-          <h3 class="modal-title">Dónde comprar Runas, Almas y Reliquias</h3>
-          <p class="modal-subtitle">Ciudad más barata en vivo para cada tier (T4–T8) en Ciudades Reales, Brecilien y Caerleon.</p>
-        </div>
-        <div class="trip-head-actions">
-          <select id="matsModalModeSelect" class="inline-select" onchange="renderMatsModal()" aria-label="Modo de compra en comparador">
-            <option value="instant">Instantánea</option>
-            <option value="buy_order">Buy Order (+2.5%)</option>
-          </select>
-          <button type="button" class="secondary-btn" onclick="loadEnchantMaterials(true)">Actualizar</button>
-          <button class="icon-close-btn" onclick="closeMatsModal()" aria-label="Cerrar">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18 6 6 18" /><path d="m6 6 12 12" />
-            </svg>
-          </button>
-        </div>
-      </div>
-      <div class="modal-body">
-        <section class="modal-block">
-          <div class="modal-block-head">
-            <div>
-              <h4 class="modal-block-title">Mejor ciudad por Tier (clic en un tier para ver todas las ciudades)</h4>
-              <p id="matsModalHint" class="modal-block-sub">Precios actualizados en el servidor seleccionado.</p>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table class="data-table data-table-compact">
-              <thead>
-                <tr>
-                  <th>Tier</th>
-                  <th>Runas (.0 → .1)</th>
-                  <th>Almas (.1 → .2)</th>
-                  <th>Reliquias (.2 → .3)</th>
-                </tr>
-              </thead>
-              <tbody id="matsSummaryBody">
-                <tr><td colspan="4" class="empty-cell">Consultando precios de Runas, Almas y Reliquias…</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="modal-block">
-          <div class="modal-block-head">
-            <h4 class="modal-block-title">Comparativa completa entre ciudades</h4>
-            <div class="segmented segmented-sm" id="matsDetailTierTabs" role="group" aria-label="Tier detalle">
-              <button type="button" class="seg-btn" onclick="setMatsDetailTier(4)">T4</button>
-              <button type="button" class="seg-btn" onclick="setMatsDetailTier(5)">T5</button>
-              <button type="button" class="seg-btn is-active" onclick="setMatsDetailTier(6)">T6</button>
-              <button type="button" class="seg-btn" onclick="setMatsDetailTier(7)">T7</button>
-              <button type="button" class="seg-btn" onclick="setMatsDetailTier(8)">T8</button>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table class="data-table data-table-compact">
-              <thead>
-                <tr>
-                  <th>Ciudad</th>
-                  <th class="align-right">Runas</th>
-                  <th class="align-center">Frescura</th>
-                  <th class="align-right">Almas</th>
-                  <th class="align-center">Frescura</th>
-                  <th class="align-right">Reliquias</th>
-                  <th class="align-center">Frescura</th>
-                </tr>
-              </thead>
-              <tbody id="matsCitiesBody"></tbody>
             </table>
           </div>
         </section>
