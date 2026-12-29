@@ -247,6 +247,7 @@ const state = {
   matRawPrices: {},
   matLoadedServer: null,
   matsDetailTier: 6,
+  matsBuyMode: 'instant',
   autoRefreshTimer: null,
   countdownTimer: null,
   nextRefreshAt: 0,
@@ -1031,7 +1032,7 @@ function renderTripModal() {
       <div class="modal-block">
         <div class="modal-block-head">
           <h4 class="modal-block-title">Materiales de encantamiento (dónde comprarlos más baratos)</h4>
-          <button type="button" class="reset-link-btn" onclick="closeTripDrawer(); openMatsModal();">Ver comparador T4–T8</button>
+          <button type="button" class="reset-link-btn" onclick="closeTripDrawer(); setMainView('materials');">Ir a Runas y Almas</button>
         </div>
         <div>
           ${matEntries.map(([, m]) => {
@@ -1123,7 +1124,7 @@ function copyTripSummary() {
 }
 
 // =========================================================================
-// COMPARADOR EN VIVO DE RUNAS, ALMAS Y RELIQUIAS (T4–T8)
+// SECCIÓN INDEPENDIENTE: RUNAS, ALMAS Y RELIQUIAS (T4–T8)
 // =========================================================================
 const MAT_TIERS = [4, 5, 6, 7, 8];
 const MAT_CITIES = [...ROYAL_CITIES, 'Brecilien', 'Caerleon'];
@@ -1136,6 +1137,16 @@ function getAllEnchantMaterialIds() {
   return out;
 }
 
+function toggleMatsBuyMode() {
+  state.matsBuyMode = state.matsBuyMode === 'instant' ? 'buy_order' : 'instant';
+  const isBO = state.matsBuyMode === 'buy_order';
+  const btn = document.getElementById('matsBuyModeBtn');
+  const txt = document.getElementById('matsBuyModeText');
+  if (btn) btn.classList.toggle('is-positive', isBO);
+  if (txt) txt.textContent = isBO ? 'Buy Order (+2.5%)' : 'Instantánea (Sell)';
+  renderMaterialsView();
+}
+
 async function loadEnchantMaterials(forceRefresh = false) {
   const baseUrl = getApiBaseUrl();
   const cacheKey = `mats|${baseUrl}`;
@@ -1143,13 +1154,16 @@ async function loadEnchantMaterials(forceRefresh = false) {
   if (cached && (Date.now() - cached.ts) < MEMORY_CACHE_TTL_MS) {
     state.matRawPrices = cached.matRawPrices;
     state.matLoadedServer = baseUrl;
-    renderMatsModal();
+    renderMaterialsView();
     return;
   }
 
+  state.isScanning = true;
+  setLoadingUI(true, 'materials');
+
   const summaryBody = document.getElementById('matsSummaryBody');
-  if (summaryBody && !document.getElementById('matsModal')?.classList.contains('is-hidden')) {
-    summaryBody.innerHTML = '<tr><td colspan="4" class="empty-cell">Consultando precios de Runas, Almas y Reliquias…</td></tr>';
+  if (summaryBody && state.mainView === 'materials') {
+    summaryBody.innerHTML = '<tr><td colspan="5" class="empty-cell">Consultando precios de Runas, Almas y Reliquias…</td></tr>';
   }
 
   const ids = getAllEnchantMaterialIds();
@@ -1165,10 +1179,16 @@ async function loadEnchantMaterials(forceRefresh = false) {
     state.matRawPrices = map;
     state.matLoadedServer = baseUrl;
     apiCache.set(cacheKey, { ts: Date.now(), matRawPrices: map });
-    renderMatsModal();
+    renderMaterialsView();
+    setLoadingUI(false, 'materials');
   } catch (err) {
     console.error(err);
+    document.getElementById('scanBtn').disabled = false;
+    document.getElementById('scanIcon').classList.remove('is-spinning');
+    document.getElementById('scanBtnText').textContent = 'Actualizar';
     showToast('No se pudieron cargar los precios de Runas, Almas y Reliquias.');
+  } finally {
+    state.isScanning = false;
   }
 }
 
@@ -1176,9 +1196,11 @@ function getCheapestMaterialCityFromMap(itemId, useBuyOrder, maxAge = 24) {
   const cities = state.matRawPrices[itemId] || (state.rawPrices[itemId] && state.rawPrices[itemId][1]) || {};
   let best = null;
   let second = null;
+  const allPrices = [];
   for (const city of MAT_CITIES) {
     const info = getBuyRecordPrice(cities[city], useBuyOrder, 0.025, maxAge);
     if (!info) continue;
+    allPrices.push(info.price);
     const entry = { city, price: info.price, age: info.age };
     if (!best || entry.price < best.price) {
       second = best;
@@ -1187,31 +1209,8 @@ function getCheapestMaterialCityFromMap(itemId, useBuyOrder, maxAge = 24) {
       second = entry;
     }
   }
-  return { best, second };
-}
-
-function openMatsModal() {
-  const modeSel = document.getElementById('matsModalModeSelect');
-  const enchMode = document.getElementById('enchantMatModeSelect')?.value || 'instant';
-  if (modeSel) modeSel.value = enchMode;
-
-  document.getElementById('matsModal')?.classList.remove('is-hidden');
-  document.body.style.overflow = 'hidden';
-
-  if (state.matLoadedServer !== getApiBaseUrl() || Object.keys(state.matRawPrices).length === 0) {
-    loadEnchantMaterials(false);
-  } else {
-    renderMatsModal();
-  }
-}
-
-function closeMatsModal() {
-  document.getElementById('matsModal')?.classList.add('is-hidden');
-  document.body.style.overflow = '';
-}
-
-function closeMatsOnBackdrop(e) {
-  if (e.target.id === 'matsModal') closeMatsModal();
+  const avgPrice = allPrices.length > 0 ? allPrices.reduce((a, b) => a + b, 0) / allPrices.length : 0;
+  return { best, second, avgPrice };
 }
 
 function setMatsDetailTier(tier) {
@@ -1222,25 +1221,54 @@ function setMatsDetailTier(tier) {
       btn.classList.toggle('is-active', MAT_TIERS[idx] === tier);
     });
   }
-  renderMatsCitiesTable();
+  renderMaterialsView();
 }
 
-function renderMatsModal() {
+function renderMaterialsView() {
   const summaryBody = document.getElementById('matsSummaryBody');
-  const hint = document.getElementById('matsModalHint');
   if (!summaryBody) return;
 
-  const useBO = (document.getElementById('matsModalModeSelect')?.value || 'instant') === 'buy_order';
-  if (hint) {
-    hint.textContent = `Servidor ${state.server.toUpperCase()} · ${useBO ? 'Orden de compra (+2,5% tasa incluida)' : 'Compra instantánea (precio de venta mínimo)'} · frescura < 24h.`;
+  const useBO = state.matsBuyMode === 'buy_order';
+  const maxAge = Number(document.getElementById('matsMaxAgeSelect')?.value) || 24;
+  const slotUnits = Math.max(96, Number(document.getElementById('matsSlotCountSelect')?.value) || 384);
+  const pieces = Math.max(1, parseInt(document.getElementById('matsPiecesInput')?.value, 10) || 1);
+  const totalMats = slotUnits * pieces;
+
+  const colHead = document.getElementById('matsBatchColHead');
+  if (colHead) colHead.textContent = `Coste .0 → .2 (${formatSilver(totalMats)} uds)`;
+  const cityBatchHead = document.getElementById('matsCitySoulBatchHead');
+  if (cityBatchHead) cityBatchHead.textContent = `Lote Almas (${formatSilver(totalMats)} uds)`;
+
+  // KPIs rápidos
+  const t6Soul = getCheapestMaterialCityFromMap('T6_SOUL', useBO, maxAge);
+  const t7Soul = getCheapestMaterialCityFromMap('T7_SOUL', useBO, maxAge);
+  const t7Relic = getCheapestMaterialCityFromMap('T7_RELIC', useBO, maxAge);
+
+  const elT6 = document.getElementById('matsKpiT6Soul');
+  const elT7 = document.getElementById('matsKpiT7Soul');
+  const elT7R = document.getElementById('matsKpiT7Relic');
+  const elSaveLbl = document.getElementById('matsKpiSaveLabel');
+  const elSaveVal = document.getElementById('matsKpiSaveVal');
+
+  if (elT6) elT6.textContent = t6Soul.best ? `${t6Soul.best.city} · ${formatSilver(t6Soul.best.price)}` : '--';
+  if (elT7) elT7.textContent = t7Soul.best ? `${t7Soul.best.city} · ${formatSilver(t7Soul.best.price)}` : '--';
+  if (elT7R) elT7R.textContent = t7Relic.best ? `${t7Relic.best.city} · ${formatSilver(t7Relic.best.price)}` : '--';
+  if (elSaveLbl) elSaveLbl.textContent = `Ahorro Almas T7 (${formatSilver(totalMats)} uds vs media)`;
+  if (elSaveVal) {
+    if (t7Soul.best && t7Soul.avgPrice > t7Soul.best.price) {
+      const saved = (t7Soul.avgPrice - t7Soul.best.price) * totalMats;
+      elSaveVal.textContent = `+${formatSilver(saved)} Ag`;
+    } else {
+      elSaveVal.textContent = '--';
+    }
   }
 
   const fmtCell = (itemId) => {
-    const { best, second } = getCheapestMaterialCityFromMap(itemId, useBO, 24);
+    const { best, second } = getCheapestMaterialCityFromMap(itemId, useBO, maxAge);
     if (!best) return '<span class="cell-secondary">Sin dato reciente</span>';
     const saveTxt = second && second.price > best.price
-      ? ` · 2.ª: ${second.city} (${formatSilver(second.price)})`
-      : '';
+      ? `2.ª: ${second.city} (${formatSilver(second.price)} Ag)`
+      : 'Mejor precio actual';
     return `
       <div class="mat-best-cell">
         <div class="mat-best-top">
@@ -1248,41 +1276,52 @@ function renderMatsModal() {
           <span class="mat-best-price tabular">${formatSilver(best.price)} Ag</span>
           ${formatAgeTag(best.age)}
         </div>
-        <div class="mat-best-meta tabular">${saveTxt ? saveTxt.slice(3) : 'Mejor precio actual'}</div>
+        <div class="mat-best-meta tabular">${saveTxt}</div>
       </div>
     `;
   };
 
-  summaryBody.innerHTML = MAT_TIERS.map(t => `
-    <tr class="is-clickable ${state.matsDetailTier === t ? 'is-highlight' : ''}" onclick="setMatsDetailTier(${t})">
-      <td><strong>Tier ${t}</strong></td>
-      <td>${fmtCell(`T${t}_RUNE`)}</td>
-      <td>${fmtCell(`T${t}_SOUL`)}</td>
-      <td>${fmtCell(`T${t}_RELIC`)}</td>
-    </tr>
-  `).join('');
+  summaryBody.innerHTML = MAT_TIERS.map(t => {
+    const rBest = getCheapestMaterialCityFromMap(`T${t}_RUNE`, useBO, maxAge).best;
+    const sBest = getCheapestMaterialCityFromMap(`T${t}_SOUL`, useBO, maxAge).best;
+    const batch02 = (rBest && sBest) ? (rBest.price + sBest.price) * totalMats : null;
+    const batch12 = sBest ? sBest.price * totalMats : null;
+    return `
+      <tr class="is-clickable ${state.matsDetailTier === t ? 'is-highlight' : ''}" onclick="setMatsDetailTier(${t})">
+        <td><strong>Tier ${t}</strong></td>
+        <td>${fmtCell(`T${t}_RUNE`)}</td>
+        <td>${fmtCell(`T${t}_SOUL`)}</td>
+        <td>${fmtCell(`T${t}_RELIC`)}</td>
+        <td class="align-right tabular">
+          <div class="cell-primary">${batch02 !== null ? `${formatSilver(batch02)} Ag` : '--'}</div>
+          <div class="cell-secondary">${batch12 !== null ? `.1→.2: ${formatSilver(batch12)} Ag` : ''}</div>
+        </td>
+      </tr>
+    `;
+  }).join('');
 
-  renderMatsCitiesTable();
+  renderMatsCitiesTable(useBO, maxAge, totalMats);
 }
 
-function renderMatsCitiesTable() {
+function renderMatsCitiesTable(useBO, maxAge, totalMats) {
   const tbody = document.getElementById('matsCitiesBody');
   if (!tbody) return;
   const t = state.matsDetailTier || 6;
-  const useBO = (document.getElementById('matsModalModeSelect')?.value || 'instant') === 'buy_order';
+  const titleEl = document.getElementById('matsDetailTitle');
+  if (titleEl) titleEl.textContent = `Comparativa por ciudad · Tier ${t}`;
 
-  const bestRune = getCheapestMaterialCityFromMap(`T${t}_RUNE`, useBO, 24).best?.city;
-  const bestSoul = getCheapestMaterialCityFromMap(`T${t}_SOUL`, useBO, 24).best?.city;
-  const bestRelic = getCheapestMaterialCityFromMap(`T${t}_RELIC`, useBO, 24).best?.city;
+  const bestRune = getCheapestMaterialCityFromMap(`T${t}_RUNE`, useBO, maxAge).best?.city;
+  const bestSoul = getCheapestMaterialCityFromMap(`T${t}_SOUL`, useBO, maxAge).best?.city;
+  const bestRelic = getCheapestMaterialCityFromMap(`T${t}_RELIC`, useBO, maxAge).best?.city;
 
   const rCities = state.matRawPrices[`T${t}_RUNE`] || {};
   const sCities = state.matRawPrices[`T${t}_SOUL`] || {};
   const lCities = state.matRawPrices[`T${t}_RELIC`] || {};
 
   tbody.innerHTML = MAT_CITIES.map(city => {
-    const rInfo = getBuyRecordPrice(rCities[city], useBO, 0.025, 24);
-    const sInfo = getBuyRecordPrice(sCities[city], useBO, 0.025, 24);
-    const lInfo = getBuyRecordPrice(lCities[city], useBO, 0.025, 24);
+    const rInfo = getBuyRecordPrice(rCities[city], useBO, 0.025, maxAge);
+    const sInfo = getBuyRecordPrice(sCities[city], useBO, 0.025, maxAge);
+    const lInfo = getBuyRecordPrice(lCities[city], useBO, 0.025, maxAge);
     const isAnyBest = city === bestRune || city === bestSoul || city === bestRelic;
 
     return `
@@ -1303,6 +1342,9 @@ function renderMatsCitiesTable() {
           ${city === bestRelic ? ' <span class="soft-tag tag-positive">Mín</span>' : ''}
         </td>
         <td class="align-center">${lInfo ? formatAgeTag(lInfo.age) : '--'}</td>
+        <td class="align-right tabular ${city === bestSoul ? 'is-positive' : ''}">
+          ${sInfo ? `<strong>${formatSilver(sInfo.price * totalMats)} Ag</strong>` : '--'}
+        </td>
       </tr>
     `;
   }).join('');
@@ -1359,21 +1401,25 @@ function applyLocalSource() {
 // =========================================================================
 function setMainView(view) {
   state.mainView = view;
-  const isMarket = view === 'market';
-
-  document.getElementById('view-market').classList.toggle('is-hidden', !isMarket);
-  document.getElementById('view-refining').classList.toggle('is-hidden', isMarket);
-  document.getElementById('nav-market').classList.toggle('is-active', isMarket);
-  document.getElementById('nav-refining').classList.toggle('is-active', !isMarket);
+  const views = ['market', 'refining', 'materials'];
+  views.forEach(v => {
+    document.getElementById(`view-${v}`)?.classList.toggle('is-hidden', v !== view);
+    document.getElementById(`nav-${v}`)?.classList.toggle('is-active', v === view);
+  });
   savePrefs();
 
-  if (!isMarket && !state.refLoaded) {
+  if (view === 'refining' && !state.refLoaded) {
     scanRefiningMarket(false);
+  } else if (view === 'materials' && (state.matLoadedServer !== getApiBaseUrl() || Object.keys(state.matRawPrices).length === 0)) {
+    loadEnchantMaterials(false);
+  } else if (view === 'materials') {
+    renderMaterialsView();
   }
 }
 
 function scanActiveView(forceRefresh = false) {
   if (state.mainView === 'refining') scanRefiningMarket(forceRefresh);
+  else if (state.mainView === 'materials') loadEnchantMaterials(forceRefresh);
   else scanMarket(forceRefresh);
 }
 
@@ -1697,7 +1743,12 @@ function setLoadingUI(loading, targetView = 'market') {
 
   if (!loading) {
     const nowStr = `Actualizado ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
-    const targetEl = document.getElementById(targetView === 'refining' ? 'refLastUpdateText' : 'lastUpdateText');
+    const targetId = targetView === 'refining'
+      ? 'refLastUpdateText'
+      : targetView === 'materials'
+        ? 'matsLastUpdateText'
+        : 'lastUpdateText';
+    const targetEl = document.getElementById(targetId);
     if (targetEl) targetEl.textContent = nowStr;
   }
 }
@@ -3386,7 +3437,6 @@ document.addEventListener('keydown', evt => {
     closeModal();
     closeTripDrawer();
     closeRefModal();
-    closeMatsModal();
     closeCatalogDropdown();
     document.getElementById('sourcePopover')?.classList.add('is-hidden');
   }
@@ -3484,12 +3534,12 @@ function restorePrefs() {
   });
   if (p.refResource) syncBonusHighlight(p.refResource);
 
-  if (p.mainView === 'refining') {
-    state.mainView = 'refining';
-    document.getElementById('view-market')?.classList.add('is-hidden');
-    document.getElementById('view-refining')?.classList.remove('is-hidden');
-    document.getElementById('nav-market')?.classList.remove('is-active');
-    document.getElementById('nav-refining')?.classList.add('is-active');
+  if (p.mainView === 'refining' || p.mainView === 'materials') {
+    state.mainView = p.mainView;
+    ['market', 'refining', 'materials'].forEach(v => {
+      document.getElementById(`view-${v}`)?.classList.toggle('is-hidden', v !== p.mainView);
+      document.getElementById(`nav-${v}`)?.classList.toggle('is-active', v === p.mainView);
+    });
   }
   updatePresetHighlight();
 }
