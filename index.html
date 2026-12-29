@@ -78,6 +78,11 @@
           <span id="autoRefreshCountdown" class="countdown is-hidden"></span>
         </div>
 
+        <!-- Botón comparador de Runas / Almas / Reliquias -->
+        <button id="matsBtn" class="ghost-btn" onclick="openMatsModal()" title="Ver dónde comprar Runas, Almas y Reliquias más baratas por Tier (T4–T8)">
+          <span>Runas / Almas</span>
+        </button>
+
         <!-- Botón Lista de viaje (visible cuando hay ítems o siempre accesible) -->
         <button id="tripBtn" class="ghost-btn" onclick="openTripDrawer()" title="Ver lista de compra y total de Runas/Almas para tu viaje">
           <span>Viaje</span>
@@ -168,6 +173,9 @@
               <option value="instant">Runas/Almas: Instantánea</option>
               <option value="buy_order">Runas/Almas: Buy Order (+2.5%)</option>
             </select>
+            <button type="button" class="secondary-btn" onclick="openMatsModal()" title="Ver tabla completa de ciudades más baratas para Runas, Almas y Reliquias T4–T8">
+              Dónde comprar materiales
+            </button>
           </div>
         </div>
       </div>
@@ -777,6 +785,84 @@
                 </tr>
               </thead>
               <tbody id="modalCitiesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL COMPARADOR DE RUNAS, ALMAS Y RELIQUIAS (T4–T8) -->
+  <div id="matsModal" class="modal-backdrop is-hidden" onclick="closeMatsOnBackdrop(event)" role="dialog" aria-modal="true" aria-label="Dónde comprar Runas, Almas y Reliquias">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">Dónde comprar Runas, Almas y Reliquias</h3>
+          <p class="modal-subtitle">Ciudad más barata en vivo para cada tier (T4–T8) en Ciudades Reales, Brecilien y Caerleon.</p>
+        </div>
+        <div class="trip-head-actions">
+          <select id="matsModalModeSelect" class="inline-select" onchange="renderMatsModal()" aria-label="Modo de compra en comparador">
+            <option value="instant">Instantánea</option>
+            <option value="buy_order">Buy Order (+2.5%)</option>
+          </select>
+          <button type="button" class="secondary-btn" onclick="loadEnchantMaterials(true)">Actualizar</button>
+          <button class="icon-close-btn" onclick="closeMatsModal()" aria-label="Cerrar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <div>
+              <h4 class="modal-block-title">Mejor ciudad por Tier (clic en un tier para ver todas las ciudades)</h4>
+              <p id="matsModalHint" class="modal-block-sub">Precios actualizados en el servidor seleccionado.</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Tier</th>
+                  <th>Runas (.0 → .1)</th>
+                  <th>Almas (.1 → .2)</th>
+                  <th>Reliquias (.2 → .3)</th>
+                </tr>
+              </thead>
+              <tbody id="matsSummaryBody">
+                <tr><td colspan="4" class="empty-cell">Consultando precios de Runas, Almas y Reliquias…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="modal-block">
+          <div class="modal-block-head">
+            <h4 class="modal-block-title">Comparativa completa entre ciudades</h4>
+            <div class="segmented segmented-sm" id="matsDetailTierTabs" role="group" aria-label="Tier detalle">
+              <button type="button" class="seg-btn" onclick="setMatsDetailTier(4)">T4</button>
+              <button type="button" class="seg-btn" onclick="setMatsDetailTier(5)">T5</button>
+              <button type="button" class="seg-btn is-active" onclick="setMatsDetailTier(6)">T6</button>
+              <button type="button" class="seg-btn" onclick="setMatsDetailTier(7)">T7</button>
+              <button type="button" class="seg-btn" onclick="setMatsDetailTier(8)">T8</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Ciudad</th>
+                  <th class="align-right">Runas</th>
+                  <th class="align-center">Frescura</th>
+                  <th class="align-right">Almas</th>
+                  <th class="align-center">Frescura</th>
+                  <th class="align-right">Reliquias</th>
+                  <th class="align-center">Frescura</th>
+                </tr>
+              </thead>
+              <tbody id="matsCitiesBody"></tbody>
             </table>
           </div>
         </section>
